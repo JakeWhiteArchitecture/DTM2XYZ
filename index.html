@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DTM2XYZ &mdash; OS Terrain 50 to XYZ</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext y='13' font-size='13'%3E%E2%9B%B0%EF%B8%8F%3C/text%3E%3C/svg%3E" />
+
+  <link rel="stylesheet" href="/vendor/leaflet.css" />
+  <link rel="stylesheet" href="/vendor/leaflet.draw.css" />
+  <link rel="stylesheet" href="/static/app.css" />
+</head>
+<body>
+  <div id="panel">
+    <header>
+      <h1>DTM2XYZ</h1>
+      <p>OS Terrain 50 &rarr; XYZ point export for CAD</p>
+    </header>
+
+    <div class="section">
+      <h2>Dataset</h2>
+      <div class="stat" id="datasetStat">Loading&hellip;</div>
+      <button class="ghost" id="zoomCoverage" disabled>Zoom to coverage</button>
+    </div>
+
+    <div class="section">
+      <h2>Contours</h2>
+      <div class="row">
+        <label for="interval">Interval</label>
+        <select id="interval">
+          <option value="1">1 m</option>
+          <option value="2">2 m</option>
+          <option value="5" selected>5 m</option>
+          <option value="10">10 m</option>
+          <option value="25">25 m</option>
+        </select>
+      </div>
+      <label class="toggle"><input type="checkbox" id="showContours" checked> <span><span class="swatch line"></span>Show contours</span></label>
+      <label class="toggle"><input type="checkbox" id="showBuildings" checked> <span><span class="swatch fill"></span>Buildings (alignment check)</span></label>
+      <div class="stat" id="viewStat"></div>
+    </div>
+
+    <div class="section">
+      <h2>Snippet area</h2>
+      <ol class="help">
+        <li>Click <strong>Draw area</strong>, trace a closed polygon (the red line).</li>
+        <li>Draw generously &mdash; at 50&nbsp;m resolution the value is the surrounding terrain context.</li>
+        <li>Double-click to finish.</li>
+      </ol>
+      <button class="ghost" id="drawBtn">✏️ Draw area</button>
+      <button class="ghost" id="clearBtn" disabled>Clear area</button>
+      <div class="stat" id="polyStat">No area drawn.</div>
+    </div>
+
+    <div class="section">
+      <h2>Export XYZ</h2>
+      <div class="row">
+        <label for="spacing">Point spacing</label>
+        <select id="spacing">
+          <option value="0" selected>50 m (native posts)</option>
+          <option value="25">25 m (interpolated)</option>
+          <option value="10">10 m (interpolated)</option>
+          <option value="5">5 m (interpolated)</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="scope">Export scope</label>
+        <select id="scope">
+          <option value="inside" selected>Inside red line only</option>
+          <option value="all">Whole drawn area (bbox)</option>
+          <option value="split">Split inside / outside</option>
+        </select>
+      </div>
+      <button class="primary" id="exportBtn" disabled>Export XYZ</button>
+      <div class="stat">
+        Space-delimited <strong>easting northing elevation</strong> &middot;
+        BNG (EPSG:27700), metres&nbsp;AOD.
+      </div>
+    </div>
+
+    <div class="foot" id="foot"></div>
+  </div>
+
+  <div id="map"></div>
+  <div id="status"></div>
+
+  <script src="/vendor/leaflet.js"></script>
+  <script src="/vendor/leaflet.draw.js"></script>
+  <script src="/vendor/proj4.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

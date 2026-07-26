@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Generated tile catalogue
+data/index.json
+
+# OS Open data downloads (you supply these - see data/DATA.md)
+data/terrain50/*
+!data/terrain50/.gitkeep
+data/openmap_local/*
+!data/openmap_local/.gitkeep
+
+# Generated test fixtures (recreate with: python tests/make_fixtures.py)
+tests/fixtures/
