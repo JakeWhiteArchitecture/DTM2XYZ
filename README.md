@@ -67,6 +67,47 @@ python server.py            # http://localhost:5000
 Only want one area? Drop a single 100 km square (e.g. `tq.zip`) or a handful of
 `.asc` tiles — the tool indexes whatever is present and zooms to it.
 
+## Two ways to run
+
+There are two front ends against the same data:
+
+| | **Local tool** (`server.py`) | **Static build** (`web/`) |
+|---|---|---|
+| Backend | Flask does contours + export per request | **None** — pure static files |
+| Terrain data on host | Yes (your machine) | **No** — tiles live on a CDN/bucket |
+| Per-user server work | Contour CPU per pan/zoom | **Zero** — the browser does it |
+| Best for | Running it yourself locally | **Hosting it online** |
+
+Use the Flask tool for your own machine. To put it on the web cheaply and have
+it scale, use the static build below.
+
+## Hosting online — the static build
+
+`bake.py` is a one-time offline step that turns your OS data into small,
+streamable tiles the browser fetches on demand. The app then does all
+contouring and XYZ export **client-side**, so your "server" is just a folder of
+static files — host it on S3, Cloudflare R2, GitHub Pages, Netlify, anything.
+
+```bash
+python bake.py            # reads data/, writes web/data/ (+ copies vendor)
+                          # ~80 KB per 10 km tile; whole-GB bakes to a few hundred MB
+
+# test locally
+cd web && python -m http.server 8000     # http://localhost:8000
+
+# deploy: upload the whole web/ folder to your static host
+```
+
+How it works: each 10 km tile becomes an `.bin` of Int16 decimetre elevations
+(exact to OS Terrain 50's quoted precision). The browser fetches only the handful
+of tiles in view, stitches them seamlessly, runs marching squares, and builds
+XYZ exports itself — the same algorithms as the backend, ported to JavaScript.
+Buildings are pre-baked to per-tile GeoJSON. Nothing but the OSM base map hits
+the network at runtime, and there is no per-user compute anywhere.
+
+The tiles are large OGL-licensed OS data, so they are **not** committed to git
+(`web/data/` is gitignored) — they're a deploy artefact you upload to your host.
+
 ## Using it
 
 1. The map opens on your data's coverage, OSM base with **OpenMap Local
@@ -105,15 +146,23 @@ python tests/test_pipeline.py
 ## Layout
 
 ```
-server.py            Flask app + API endpoints
-ingest.py            build data/index.json from the terrain folder
 terrain.py           .asc parsing, tile index, seamless windowing, marching squares, XYZ
 buildings.py         OpenMap Local reader (GeoPackage / GeoJSON / Shapefile)
-index.html           the tool
-static/app.js|.css   frontend
-vendor/              Leaflet, Leaflet.draw, proj4 (no CDN needed)
 data/                your OS downloads go here (see data/DATA.md)
+vendor/              Leaflet, Leaflet.draw, proj4 (no CDN needed)
 tests/               fixture generator + pipeline test
+
+Local tool (Flask):
+  server.py          Flask app + API endpoints
+  ingest.py          build data/index.json from the terrain folder
+  index.html         the tool
+  static/app.js|.css frontend
+
+Static build (no backend):
+  bake.py            one-time: OS data -> web/data/ streamable tiles
+  web/index.html     the tool
+  web/app.js|.css    client-side contouring + export
+  web/data/          baked tiles (generated; gitignored; upload to your host)
 ```
 
 ## Data & licensing

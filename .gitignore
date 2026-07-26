@@ -15,3 +15,8 @@ data/openmap_local/*
 
 # Generated test fixtures (recreate with: python tests/make_fixtures.py)
 tests/fixtures/
+
+# Baked static tiles + copied libs (recreate with: python bake.py).
+# These are what you upload to your static host / CDN - not committed to git.
+web/data/
+web/vendor/
