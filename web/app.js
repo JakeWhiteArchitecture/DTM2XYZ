@@ -15,8 +15,30 @@
   function latLngToBNG(lat, lng) { return toBNG.forward([lng, lat]); }
 
   var NODATA = -9999;
-  var MIN_ZOOM_FETCH = 12;
+  var MIN_ZOOM_FETCH = 12;   // set from the data's resolution once index.json loads
   var MAX_EXPORT_CELLS = 8000000;
+
+  // Finer grids carry vastly more points, so only fetch/contour once the
+  // viewport is small enough to stay responsive. 50 m -> z12, 1 m -> z15.
+  function minZoomFor(cs) { return cs >= 25 ? 12 : cs >= 10 ? 13 : cs >= 5 ? 14 : 15; }
+
+  // Build the point-spacing dropdown from the actual grid resolution: native
+  // posts, plus finer (bilinear-densified) and coarser (thinned) options.
+  function populateSpacing(cs) {
+    var sel = document.getElementById("spacing");
+    if (!sel) return;
+    sel.innerHTML = "";
+    var opts = [{ v: 0, t: cs + " m (native posts)" }];
+    [1, 2, 5, 10, 25, 50].forEach(function (s) {
+      if (s === cs) return;
+      if (s * 10 < cs || s > cs * 25) return;    // densify to ~cs/10, thin to ~25x
+      opts.push({ v: s, t: s + " m (" + (s < cs ? "interpolated" : "thinned") + ")" });
+    });
+    opts.forEach(function (o) {
+      var el = document.createElement("option");
+      el.value = o.v; el.textContent = o.t; sel.appendChild(el);
+    });
+  }
 
   var CELL = 50, SCALE = 10, TILE_NODATA = -32768;
   var TILES = [];            // catalogue from index.json
@@ -324,7 +346,7 @@
   }
   function collectLines(win, minx, miny, maxx, maxy, ring, spacing) {
     var lines = [];
-    if (spacing && spacing < CELL) {
+    if (spacing && spacing !== CELL) {   // resample on a spacing grid (densify or thin)
       for (var e = minx; e <= maxx; e += spacing)
         for (var n = miny; n <= maxy; n += spacing) {
           if (ring && !pointInRing(e, n, ring)) continue;
@@ -395,6 +417,8 @@
   fetch("data/index.json").then(function (r) { return r.json(); }).then(function (idx) {
     CELL = idx.cellsize || 50; SCALE = idx.scale || 10; TILE_NODATA = idx.nodata || -32768;
     TILES = idx.tiles || []; HAS_BUILDINGS = !!idx.has_buildings;
+    MIN_ZOOM_FETCH = minZoomFor(CELL);
+    populateSpacing(CELL);
     var ds = document.getElementById("datasetStat"), foot = document.getElementById("foot");
     if (!TILES.length) {
       ds.innerHTML = "<strong>No tiles found.</strong>";

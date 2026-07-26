@@ -5,7 +5,26 @@
 (function () {
   "use strict";
 
-  var MIN_ZOOM_FETCH = 12; // below this the viewport is too broad to contour
+  var MIN_ZOOM_FETCH = 12; // set from data resolution once /api/status loads
+  // Finer grids carry far more points; only contour once the view is small
+  // enough to stay responsive. 50 m -> z12, 1 m LIDAR -> z15.
+  function minZoomFor(cs) { return cs >= 25 ? 12 : cs >= 10 ? 13 : cs >= 5 ? 14 : 15; }
+
+  // Point-spacing options built from the real grid resolution.
+  function populateSpacing(cs) {
+    var sel = document.getElementById("spacing");
+    if (!sel) return;
+    sel.innerHTML = "";
+    var opts = [{ v: 0, t: cs + " m (native posts)" }];
+    [1, 2, 5, 10, 25, 50].forEach(function (s) {
+      if (s === cs || s * 10 < cs || s > cs * 25) return;
+      opts.push({ v: s, t: s + " m (" + (s < cs ? "interpolated" : "thinned") + ")" });
+    });
+    opts.forEach(function (o) {
+      var el = document.createElement("option");
+      el.value = o.v; el.textContent = o.t; sel.appendChild(el);
+    });
+  }
 
   var statusEl = document.getElementById("status");
   var statusTimer = null;
@@ -180,6 +199,8 @@
         "<code>python ingest.py</code>. See <code>data/DATA.md</code>.";
       return;
     }
+    MIN_ZOOM_FETCH = minZoomFor(st.cellsize);
+    populateSpacing(st.cellsize);
     ds.innerHTML = "<strong>" + st.tiles + "</strong> terrain tile" +
       (st.tiles > 1 ? "s" : "") + " @ " + st.cellsize + " m" +
       (st.buildings ? " &middot; buildings loaded" : " &middot; <em>no buildings</em>");

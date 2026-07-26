@@ -222,8 +222,9 @@ def _bilinear(win, cs, gc0, gr1, e, n):
 
 
 def _export_lines(idx, minx, miny, maxx, maxy, ring, spacing):
-    """Yield 'E N Z' strings. If spacing < cellsize, bilinear-densify."""
-    if spacing and spacing < idx.cellsize:
+    """Yield 'E N Z' strings. A spacing other than the native cellsize resamples
+    on that spacing grid by bilinear interpolation (densify or thin)."""
+    if spacing and spacing != idx.cellsize:
         win = idx.window(minx - idx.cellsize, miny - idx.cellsize,
                          maxx + idx.cellsize, maxy + idx.cellsize,
                          max_cells=50_000_000)

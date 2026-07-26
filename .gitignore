@@ -13,8 +13,9 @@ data/terrain50/*
 data/openmap_local/*
 !data/openmap_local/.gitkeep
 
-# Generated test fixtures (recreate with: python tests/make_fixtures.py)
+# Generated test fixtures (recreate with the make_*.py scripts in tests/)
 tests/fixtures/
+tests/fixtures_lidar/
 
 # Baked static tiles + copied libs (recreate with: python bake.py).
 # These are what you upload to your static host / CDN - not committed to git.

@@ -38,6 +38,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 NODATA_I16 = -32768
 
 
+def _fresh_dir(path):
+    """Create `path`, removing any files left by a previous bake."""
+    import shutil
+    if os.path.isdir(path):
+        shutil.rmtree(path)
+    os.makedirs(path, exist_ok=True)
+
+
 def tile_key(xll, yll, cellsize):
     """Stable key from the tile's BNG origin in units of 10 km."""
     tx = int(round(xll / (cellsize * 200)))   # 200 posts * 50 m = 10 km
@@ -66,7 +74,7 @@ def bake_terrain(terrain_dir, out_dir):
         sys.exit("No OS Terrain 50 grids found in %s (see data/DATA.md)." % terrain_dir)
 
     tiles_out = os.path.join(out_dir, "tiles")
-    os.makedirs(tiles_out, exist_ok=True)
+    _fresh_dir(tiles_out)   # clear stale tiles from any previous bake
 
     catalogue = []
     for n, t in enumerate(idx.tiles, 1):
@@ -86,14 +94,13 @@ def bake_terrain(terrain_dir, out_dir):
 
 def bake_buildings(buildings_dir, catalogue, out_dir, cellsize):
     """Per-tile WGS84 GeoJSON so the browser needs no reprojection at runtime."""
+    bdir = os.path.join(out_dir, "buildings")
+    _fresh_dir(bdir)   # clear stale building tiles even if there are no buildings now
     if not buildings_dir or not os.path.isdir(buildings_dir):
         return 0
     from pyproj import Transformer
     from buildings import load_buildings
     to_wgs = Transformer.from_crs("EPSG:27700", "EPSG:4326", always_xy=True)
-
-    bdir = os.path.join(out_dir, "buildings")
-    os.makedirs(bdir, exist_ok=True)
     made = 0
     for t in catalogue:
         minx, miny = t["xll"], t["yll"]

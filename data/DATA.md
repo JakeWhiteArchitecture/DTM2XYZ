@@ -44,6 +44,28 @@ You don't need all of GB. If you only want one area, grab a single 100 km square
 (e.g. drop just `tq.zip`, or a few `TQ*.asc` tiles) — the tool indexes whatever
 is present and the map zooms to the coverage it finds.
 
+### Sharper option: EA LIDAR 1 m (England, free)
+
+OS Terrain 50 is 50 m spacing (~a few metres vertical) — great for broad context,
+but coarse. For **1 m** detail with ~0.1 m vertical accuracy, use the
+**Environment Agency National LIDAR Programme DTM** (Open Government Licence,
+covers most of England). It ships as EPSG:27700 `.asc`, so it drops straight
+into `data/terrain50/` and the same `ingest`/`bake` flow — the tool auto-detects
+the resolution and adjusts.
+
+* **Portal:** https://environment.data.gov.uk/survey (Defra Data Services Platform)
+* **Product:** *National LIDAR Programme DTM* (1 m) — or *LIDAR Composite DTM* (1 m)
+  where the NLP hasn't flown. Pick the **DTM** (bare earth), **not** the DSM
+  (which includes buildings, trees and vehicles).
+* **Format:** **ASCII Grid**, not GeoTIFF.
+* **Extent:** download your **site + surroundings** (a few km), not a county —
+  1 m is ~2,500× the points of Terrain 50, so it's a site dataset. Tiles are
+  1 km (1000×1000). Drop the `.asc` (or the zip) into `data/terrain50/`.
+
+You can even keep Terrain 50 for the wider area and LIDAR for the site in the
+same folder — the tool indexes whatever is present. (Scotland: the Scottish
+Remote Sensing Portal; Wales: DataMapWales — both free, partial LIDAR coverage.)
+
 ## 2. Buildings & boundaries (alignment overlay) → `data/openmap_local/`
 
 **Product:** OS OpenMap Local

@@ -176,6 +176,14 @@ Britain (not Northern Ireland).
 Vendored frontend libraries: Leaflet (BSD-2-Clause), Leaflet.draw (MIT),
 proj4js (MIT).
 
+### Resolution — Terrain 50 vs LIDAR
+
+The tool is resolution-agnostic: it reads whatever EPSG:27700 `.asc` grid you
+give it and auto-adapts (zoom gating, native export spacing, tiling). Terrain 50
+is 50 m spacing — fine for context, but coarse. For **1 m** detail over England,
+drop **EA National LIDAR Programme DTM** tiles into `data/terrain50/` instead of
+(or alongside) Terrain 50 — same flow, dramatically sharper. See `data/DATA.md`.
+
 ## Coordinate systems
 
 - Map display: WGS84 (EPSG:4326), OSM tiles.
