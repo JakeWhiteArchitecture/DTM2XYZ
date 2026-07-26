@@ -20,69 +20,91 @@ from array import array
 
 NODATA = -9999.0
 
+# Recognised ESRI ASCII header keywords. Parsing is key-driven (not a fixed
+# line count) so 5- or 6-line headers, corner-or-centre origins, and extra
+# whitespace all work.
+HEADER_KEYS = {"ncols", "nrows", "xllcorner", "xllcenter", "yllcorner",
+               "yllcenter", "cellsize", "dx", "dy", "nodata_value"}
+
+
+def _normalize_header(raw):
+    """Turn a {keyword: string-value} header into the fields we use, or None."""
+    try:
+        ncols = int(float(raw["ncols"]))
+        nrows = int(float(raw["nrows"]))
+    except (KeyError, ValueError):
+        return None
+    cellsize = float(raw.get("cellsize", raw.get("dx", 50.0)))
+    if "xllcorner" in raw:
+        xll = float(raw["xllcorner"])
+    elif "xllcenter" in raw:
+        xll = float(raw["xllcenter"]) - cellsize / 2.0
+    else:
+        return None
+    if "yllcorner" in raw:
+        yll = float(raw["yllcorner"])
+    elif "yllcenter" in raw:
+        yll = float(raw["yllcenter"]) - cellsize / 2.0
+    else:
+        return None
+    nodata = float(raw.get("nodata_value", NODATA))
+    return {"ncols": ncols, "nrows": nrows, "xll": xll, "yll": yll,
+            "cellsize": cellsize, "nodata": nodata}
+
 
 # ---------------------------------------------------------------------------
 # Tile sources - locate .asc grids and read them, zipped or not
 # ---------------------------------------------------------------------------
 def _open_bytes(source, root):
-    """Return the raw bytes of the .asc for a source descriptor."""
+    """Return the raw bytes of the .asc for a source descriptor.
+
+    The outer zip is opened lazily off disk (ZipFile seeks to the wanted member)
+    rather than read whole into memory - essential for the ~180 MB whole-GB zip,
+    which would otherwise be re-read in full on every tile load.
+    """
     path = os.path.join(root, source["path"])
     if source["kind"] == "file":
         with open(path, "rb") as f:
             return f.read()
-    # nested zip: descend the chain, then read the final member
-    with open(path, "rb") as f:
-        data = f.read()
-    zf = zipfile.ZipFile(io.BytesIO(data))
-    for inner in source.get("chain", []):
-        data = zf.read(inner)
-        zf = zipfile.ZipFile(io.BytesIO(data))
-    return zf.read(source["member"])
+    with zipfile.ZipFile(path) as zf:
+        cur = zf
+        opened = []
+        try:
+            for inner in source.get("chain", []):
+                cur = zipfile.ZipFile(io.BytesIO(cur.read(inner)))
+                opened.append(cur)
+            return cur.read(source["member"])
+        finally:
+            for z in opened:
+                z.close()
 
 
 def _iter_header_lines(source, root):
-    """Yield the first lines of an .asc without decompressing the whole grid."""
+    """Yield the lines of an .asc without decompressing the whole grid."""
     path = os.path.join(root, source["path"])
     if source["kind"] == "file":
         with open(path, "r") as f:
             for line in f:
                 yield line
         return
-    with open(path, "rb") as f:
-        data = f.read()
-    zf = zipfile.ZipFile(io.BytesIO(data))
-    for inner in source.get("chain", []):
-        data = zf.read(inner)
-        zf = zipfile.ZipFile(io.BytesIO(data))
-    with zf.open(source["member"]) as raw:
-        for bline in io.TextIOWrapper(raw, encoding="ascii"):
-            yield bline
+    with zipfile.ZipFile(path) as zf:
+        cur = zf
+        for inner in source.get("chain", []):
+            cur = zipfile.ZipFile(io.BytesIO(cur.read(inner)))
+        with cur.open(source["member"]) as raw:
+            for bline in io.TextIOWrapper(raw, encoding="ascii"):
+                yield bline
 
 
 def parse_header(source, root):
-    """Read the six-line ESRI ASCII header; return dict or None if not a grid."""
+    """Read the ESRI ASCII header (key-driven); return dict or None if not a grid."""
     hdr = {}
-    it = _iter_header_lines(source, root)
-    for _ in range(6):
-        try:
-            line = next(it)
-        except StopIteration:
-            return None
+    for line in _iter_header_lines(source, root):
         parts = line.split()
-        if len(parts) < 2:
-            return None
-        hdr[parts[0].lower()] = float(parts[1])
-    try:
-        return {
-            "ncols": int(hdr["ncols"]),
-            "nrows": int(hdr["nrows"]),
-            "xll": hdr["xllcorner"],
-            "yll": hdr["yllcorner"],
-            "cellsize": hdr["cellsize"],
-            "nodata": hdr.get("nodata_value", NODATA),
-        }
-    except KeyError:
-        return None
+        if len(parts) < 2 or parts[0].lower() not in HEADER_KEYS:
+            break  # reached the data section (or a blank/bad line)
+        hdr[parts[0].lower()] = parts[1]
+    return _normalize_header(hdr)
 
 
 def _scan_zip(zf, root_path, chain, out):
@@ -126,22 +148,29 @@ def load_grid(source, root):
     """Return (header, values) where values is a flat array of nrows*ncols floats
     laid out row-major, row 0 = north (top), matching the ASCII file order."""
     raw = _open_bytes(source, root)
-    text = raw.decode("ascii", "replace")
-    tokens = text.split()
+    tokens = raw.decode("ascii", "replace").split()
+
+    # key-driven header: consume "keyword value" pairs until the first data token
     i = 0
     hdr = {}
-    for _ in range(6):
-        hdr[tokens[i].lower()] = float(tokens[i + 1])
+    while i + 1 < len(tokens) and tokens[i].lower() in HEADER_KEYS:
+        hdr[tokens[i].lower()] = tokens[i + 1]
         i += 2
-    ncols, nrows = int(hdr["ncols"]), int(hdr["nrows"])
-    header = {
-        "ncols": ncols, "nrows": nrows,
-        "xll": hdr["xllcorner"], "yll": hdr["yllcorner"],
-        "cellsize": hdr["cellsize"], "nodata": hdr.get("nodata_value", NODATA),
-    }
-    vals = array("f", [0.0]) * (ncols * nrows)
-    for k in range(ncols * nrows):
-        vals[k] = float(tokens[i + k])
+    header = _normalize_header(hdr)
+    if header is None:
+        raise ValueError("unrecognised ASCII grid header in %s" % source.get("member", source.get("path")))
+
+    ncols, nrows, nodata = header["ncols"], header["nrows"], header["nodata"]
+    total = ncols * nrows
+    vals = array("f", [nodata]) * total
+    # tolerant fill: never read past the token list; short files pad with NODATA
+    avail = min(total, len(tokens) - i)
+    for k in range(avail):
+        tok = tokens[i + k]
+        try:
+            vals[k] = float(tok)
+        except ValueError:
+            vals[k] = nodata
     return header, vals
 
 

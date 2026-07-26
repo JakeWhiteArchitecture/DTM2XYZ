@@ -63,6 +63,18 @@ def wgs_bbox_to_bng(w, s, e, n, margin=0.0):
     return (min(xs) - margin, min(ys) - margin, max(xs) + margin, max(ys) + margin)
 
 
+@app.errorhandler(Exception)
+def _json_errors(err):
+    """Return JSON for API failures so the frontend can surface them, and let
+    a single bad tile degrade gracefully instead of spraying HTML 500s."""
+    from werkzeug.exceptions import HTTPException
+    if request.path.startswith("/api/"):
+        code = err.code if isinstance(err, HTTPException) else 500
+        app.logger.exception("API error on %s", request.path)
+        return jsonify({"error": str(err)}), code
+    raise err
+
+
 # ---------------------------------------------------------------------------
 # Static
 # ---------------------------------------------------------------------------
